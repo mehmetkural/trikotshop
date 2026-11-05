@@ -328,6 +328,12 @@
     .filter-btn:hover { border-color: #111; color: #111; }
     .filter-btn.active { background: #111; color: #fff; border-color: #111; }
 
+    .size-bar { padding-top: 0; align-items: center; }
+    .size-bar:empty { display: none; }
+    .size-bar-label { font-size: 0.82rem; font-weight: 700; color: #444; margin-right: 2px; }
+    .size-btn { min-width: 48px; }
+    .size-btn .size-count { font-weight: 500; opacity: 0.6; margin-left: 4px; font-size: 0.75rem; }
+
     .lang-switcher {
       display: flex;
       gap: 6px;
@@ -376,6 +382,8 @@
   <button class="filter-btn" data-filter="kids" onclick="setFilter('kids', this)">🧒 Kinder</button>
 </div>
 
+<div class="filter-bar size-bar" id="size-bar"></div>
+
 <div class="grid" id="grid"></div>
 
 <div class="cart-bar" id="cart-bar">
@@ -407,7 +415,7 @@
       filterAll: "Alle", filterNational: "🌍 Nationalmannschaften",
       filterEnglish: "🏴󠁧󠁢󠁥󠁮󠁧󠁿 Englische Vereine", filterDeutsch: "🇩🇪 Deutsche Vereine",
       filterSpanisch: "🇪🇸 Spanische Vereine", filterItalian: "🇮🇹 Italienische Vereine",
-      filterAndere: "⚽ Andere Vereine", filterKids: "🧒 Kinder",
+      filterAndere: "⚽ Andere Vereine", filterKids: "🧒 Kinder", filterSizeLabel: "Größe:", filterAllSizes: "Alle Größen",
       soldBadge: "VERKAUFT", size: "Größe",
       waBtn: "Per WhatsApp anfragen",
       cartAdd: "🛒 In den Warenkorb", cartIn: "✓ Im Warenkorb",
@@ -427,7 +435,7 @@
       filterAll: "Tümü", filterNational: "🌍 Milli Takımlar",
       filterEnglish: "🏴󠁧󠁢󠁥󠁮󠁧󠁿 İngiliz Kulüpler", filterDeutsch: "🇩🇪 Alman Kulüpler",
       filterSpanisch: "🇪🇸 İspanyol Kulüpler", filterItalian: "🇮🇹 İtalyan Kulüpler",
-      filterAndere: "⚽ Diğer Kulüpler", filterKids: "🧒 Çocuk",
+      filterAndere: "⚽ Diğer Kulüpler", filterKids: "🧒 Çocuk", filterSizeLabel: "Beden:", filterAllSizes: "Tüm bedenler",
       soldBadge: "SATILDI", size: "Beden",
       waBtn: "WhatsApp'tan sor",
       cartAdd: "🛒 Sepete ekle", cartIn: "✓ Sepette",
@@ -447,7 +455,7 @@
       filterAll: "All", filterNational: "🌍 National Teams",
       filterEnglish: "🏴󠁧󠁢󠁥󠁮󠁧󠁿 English Clubs", filterDeutsch: "🇩🇪 German Clubs",
       filterSpanisch: "🇪🇸 Spanish Clubs", filterItalian: "🇮🇹 Italian Clubs",
-      filterAndere: "⚽ Other Clubs", filterKids: "🧒 Kids",
+      filterAndere: "⚽ Other Clubs", filterKids: "🧒 Kids", filterSizeLabel: "Size:", filterAllSizes: "All sizes",
       soldBadge: "SOLD", size: "Size",
       waBtn: "Ask via WhatsApp",
       cartAdd: "🛒 Add to cart", cartIn: "✓ In cart",
@@ -1425,6 +1433,7 @@
     const card = document.createElement("div");
     card.className = "card" + (soldOut ? " sold-out" : "");
     card.dataset.category = jersey.category;
+    card.dataset.size = jersey.size;
     card.dataset.jerseyId = jersey.id;
 
     const imgTags = jersey.images.map((src, i) =>
@@ -1471,6 +1480,7 @@
 
     grid.appendChild(card);
     });
+    renderSizeFilters(sortedJerseys);
   }
 
   init();
@@ -1549,6 +1559,10 @@
     document.querySelector("[data-filter='italian']").textContent = t.filterItalian;
     document.querySelector("[data-filter='andere']").textContent = t.filterAndere;
     document.querySelector("[data-filter='kids']").textContent = t.filterKids;
+    const sizeLabel = document.querySelector(".size-bar-label");
+    if (sizeLabel) sizeLabel.textContent = t.filterSizeLabel;
+    const allSizes = document.querySelector("[data-size='all']");
+    if (allSizes) allSizes.textContent = t.filterAllSizes;
     document.querySelectorAll(".lang-btn").forEach(btn => {
       btn.classList.toggle("active", btn.dataset.lang === currentLang);
     });
@@ -1580,15 +1594,55 @@
   }
 
   let activeFilter = "all";
+  let activeSize = "all";
+
+  // Yetişkin bedenleri S→XXL, çocuk bedenleri (sayısal) en sonda
+  const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "XXXL"];
+  function sizeRank(size) {
+    const i = SIZE_ORDER.indexOf(size);
+    if (i !== -1) return i;
+    const n = parseInt(size, 10);
+    return isNaN(n) ? 9999 : 100 + n;
+  }
+
+  function renderSizeFilters(list) {
+    const counts = {};
+    list.forEach(j => {
+      if (!j.size || j.size === "—") return;
+      counts[j.size] = (counts[j.size] || 0) + 1;
+    });
+    const sizes = Object.keys(counts).sort((a, b) => sizeRank(a) - sizeRank(b));
+    const bar = document.getElementById("size-bar");
+    if (sizes.length < 2) { bar.innerHTML = ""; return; }
+    const t = T[currentLang];
+    bar.innerHTML =
+      `<span class="size-bar-label">${t.filterSizeLabel}</span>` +
+      `<button class="filter-btn size-btn active" data-size="all" onclick="setSize('all', this)">${t.filterAllSizes}</button>` +
+      sizes.map(s =>
+        `<button class="filter-btn size-btn" data-size="${s}" onclick="setSize('${s}', this)">${s}<span class="size-count">${counts[s]}</span></button>`
+      ).join("");
+  }
+
+  function applyFilters() {
+    document.querySelectorAll(".card").forEach(card => {
+      const catOk = activeFilter === "all" || card.dataset.category === activeFilter;
+      const sizeOk = activeSize === "all" || card.dataset.size === activeSize;
+      card.style.display = catOk && sizeOk ? "" : "none";
+    });
+  }
 
   function setFilter(cat, btn) {
     activeFilter = cat;
-    document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll("#filter-bar .filter-btn").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
-    document.querySelectorAll(".card").forEach(card => {
-      const match = cat === "all" || card.dataset.category === cat;
-      card.style.display = match ? "" : "none";
-    });
+    applyFilters();
+  }
+
+  function setSize(size, btn) {
+    activeSize = size;
+    document.querySelectorAll("#size-bar .filter-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    applyFilters();
   }
 
   function setPhoto(btn, cardIdx, photoIdx) {
